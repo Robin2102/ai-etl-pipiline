@@ -11,14 +11,16 @@ Django mental model:
 
 from fastapi import FastAPI
 
-from app.api.routes import health
+from app.api.routes import health, jobs
+from app.core.config import settings
 
 app = FastAPI(
     title="AI ETL Pipeline",
     description="Learn FastAPI while building an AI-assisted data pipeline.",
-    version="0.1.0",
+    version="0.2.0",
     docs_url="/docs",
     redoc_url="/redoc",
 )
 
 app.include_router(health.router, tags=["health"])
+app.include_router(jobs.router, prefix=settings.api_prefix)

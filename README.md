@@ -18,12 +18,13 @@ Inspired by production ETL patterns (upload → profile → transform → load) 
 | Phase | Layer | Technology |
 |-------|-------|------------|
 | 1 ✅ | API | FastAPI + Uvicorn + Pydantic v2 |
-| 2 | Database | PostgreSQL + SQLAlchemy 2 + Alembic |
-| 3 | Files & engine | Polars + Parquet on disk |
-| 4 | Async jobs | Celery + Redis |
-| 5 | AI | OpenAI / local LLM for mapping & NL pipeline |
-| 6 | Frontend | React or Angular (your choice) |
-| 7 | Deploy | Docker Compose |
+| 2 ✅ | Jobs API (in-memory) | POST/GET/PATCH + Depends + validation |
+| 3 | Database | PostgreSQL + SQLAlchemy 2 + Alembic |
+| 4 | Files & engine | Polars + Parquet on disk |
+| 5 | Async jobs | Celery + Redis |
+| 6 | AI | OpenAI / local LLM for mapping & NL pipeline |
+| 7 | Frontend | React or Angular (your choice) |
+| 8 | Deploy | Docker Compose |
 
 ## Repository layout
 
@@ -33,16 +34,19 @@ ai-etl-pipeline/
 │   └── app/
 │       ├── main.py    # App factory + router includes
 │       ├── core/      # Config, shared utilities
-│       └── api/       # Routes (HTTP layer)
+│       ├── api/       # Routes + deps (HTTP layer)
+│       ├── schemas/   # Pydantic request/response models
+│       ├── services/  # Business logic
+│       └── models/    # Domain enums (ORM models in Step 3)
 ├── frontend/          # (Phase 6)
 └── README.md
 ```
 
-## Quick start — Step 1
+## Quick start
 
 ```bash
 cd backend
-python3.11 -m venv .venv   # 3.11+ recommended (3.9+ works for Step 1)
+python3.11 -m venv .venv   # 3.11+ recommended (3.9+ works)
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
@@ -52,18 +56,22 @@ Open:
 
 - **Swagger UI**: http://localhost:8000/docs
 - **Health**: http://localhost:8000/health
+- **Jobs API**: http://localhost:8000/api/v1/jobs
+
+Hands-on exercises: [`backend/docs/step2-hands-on.md`](backend/docs/step2-hands-on.md)
 
 ## Learning roadmap
 
-### Step 1 — FastAPI foundations (current)
+### Step 1 — FastAPI foundations ✅
 - App structure, routers, Pydantic models, `/docs`
 - Django → FastAPI mapping in code comments
 
-### Step 2 — Request/response patterns
+### Step 2 — Request/response patterns ✅
 - POST bodies, query params, path params, validation errors
 - Dependency injection (`Depends`) — FastAPI's superpower vs Django middleware
+- In-memory `JobService` + CRUD at `/api/v1/jobs`
 
-### Step 3 — File upload + job model
+### Step 3 — File upload + job model (next)
 - Multipart upload, store raw files, create `UploadJob` in PostgreSQL
 
 ### Step 4 — Profiling & AI schema hints
