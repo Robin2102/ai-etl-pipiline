@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment
+.env
+.env.local
+*.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Data & storage (local dev)
+storage/
+data/
+*.parquet
+*.csv
+*.xlsx
+
+# Node (frontend, later)
+node_modules/
+dist/
+.angular/
+
+# OS
+.DS_Store
+Thumbs.db
