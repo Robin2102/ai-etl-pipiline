@@ -1,0 +1,67 @@
+# AI ETL Pipeline — local development stack
+#
+# Full stack:  docker compose up -d
+# DB only:     docker compose up -d postgres redis
+# Logs:        docker compose logs -f api
+# Stop:        docker compose down
+# Reset DB:    docker compose down -v
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ai-etl-postgres
+    environment:
+      POSTGRES_USER: etl
+      POSTGRES_PASSWORD: etl
+      POSTGRES_DB: ai_etl
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U etl -d ai_etl"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    container_name: ai-etl-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ai-etl-api
+    ports:
+      - "8000:8000"
+    environment:
+      APP_DEBUG: "true"
+      DATABASE_URL: postgresql://etl:etl@postgres:5432/ai_etl
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_PATH: /app/storage
+    volumes:
+      # Hot reload — edit code locally, container picks up changes
+      - ./backend/app:/app/app
+      - etl_storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+volumes:
+  postgres_data:
+  redis_data:
+  etl_storage:

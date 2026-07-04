@@ -19,5 +19,10 @@ class Settings(BaseSettings):
     debug: bool = False
     api_prefix: str = "/api/v1"
 
+    # Step 3+ — used once SQLAlchemy / file storage are wired up
+    database_url: str = "postgresql://etl:etl@localhost:5432/ai_etl"
+    redis_url: str = "redis://localhost:6379/0"
+    storage_path: str = "storage"
+
 
 settings = Settings()

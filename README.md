@@ -24,13 +24,15 @@ Inspired by production ETL patterns (upload → profile → transform → load) 
 | 5 | Async jobs | Celery + Redis |
 | 6 | AI | OpenAI / local LLM for mapping & NL pipeline |
 | 7 | Frontend | React or Angular (your choice) |
-| 8 | Deploy | Docker Compose |
+| 8 | Deploy | Docker Compose ✅ (postgres, redis, api) |
 
 ## Repository layout
 
 ```
 ai-etl-pipeline/
-├── backend/           # FastAPI application
+├── docker-compose.yml # Postgres + Redis + API
+├── backend/
+│   ├── Dockerfile
 │   └── app/
 │       ├── main.py    # App factory + router includes
 │       ├── core/      # Config, shared utilities
@@ -38,11 +40,34 @@ ai-etl-pipeline/
 │       ├── schemas/   # Pydantic request/response models
 │       ├── services/  # Business logic
 │       └── models/    # Domain enums (ORM models in Step 3)
-├── frontend/          # (Phase 6)
+├── frontend/          # (Phase 7)
 └── README.md
 ```
 
-## Quick start
+## Quick start with Docker (recommended)
+
+Requires [Docker Desktop](https://www.docker.com/products/docker-desktop/).
+
+```bash
+# From repo root
+docker compose up -d --build
+
+# Verify
+docker compose ps
+curl http://localhost:8000/health
+```
+
+Open:
+
+- **Swagger UI**: http://localhost:8000/docs
+- **Health**: http://localhost:8000/health
+- **Jobs API**: http://localhost:8000/api/v1/jobs
+
+Stop: `docker compose down` · Reset DB: `docker compose down -v`
+
+Full Docker docs: [`backend/docs/docker.md`](backend/docs/docker.md)
+
+## Quick start without Docker
 
 ```bash
 cd backend
