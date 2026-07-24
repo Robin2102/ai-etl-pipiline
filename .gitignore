@@ -30,6 +30,7 @@ htmlcov/
 # Data & storage (local dev)
 storage/
 data/
+docs/
 *.parquet
 *.csv
 *.xlsx

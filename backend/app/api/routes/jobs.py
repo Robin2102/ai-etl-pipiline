@@ -1,18 +1,18 @@
 """
-Jobs API — Step 2 learning endpoints.
+Jobs API — CRUD + file upload (Step 3).
 
 Demonstrates:
   - POST body validation       →  JobCreate
-  - Query params + Depends     →  PaginationDep, optional status filter
+  - Query params + Depends     →  PaginationDep, DB session
   - Path params                →  /jobs/{job_id}
+  - Multipart upload           →  UploadFile (Django request.FILES)
   - HTTPException (404)        →  like Django get_object_or_404
-  - response_model             →  OpenAPI docs + response validation
 """
 
 from typing import Annotated, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
 
 from app.api.deps import JobServiceDep, PaginationDep
 from app.models.job import JobStatus
@@ -32,11 +32,7 @@ def _to_response(job) -> JobResponse:
     summary="Create a new ETL job",
 )
 def create_job(payload: JobCreate, service: JobServiceDep) -> JobResponse:
-    """
-    Register a job before file upload (Step 3 will add multipart upload).
-
-    Try invalid input in /docs — e.g. empty `name` — to see validation errors.
-    """
+    """Register a job in PostgreSQL before uploading a file."""
     job = service.create(payload)
     return _to_response(job)
 
@@ -100,3 +96,42 @@ def delete_job(job_id: UUID, service: JobServiceDep) -> None:
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Job {job_id} not found",
         )
+
+
+@router.post(
+    "/{job_id}/upload",
+    response_model=JobResponse,
+    summary="Upload a source file for a job",
+)
+def upload_job_file(
+    job_id: UUID,
+    service: JobServiceDep,
+    file: Annotated[UploadFile, File(description="CSV, TSV, XLSX, JSON, or Parquet")],
+) -> JobResponse:
+    """
+    Multipart file upload — Django parallel: request.FILES['file'].
+
+    Saves to storage/raw/{job_id}/data.<ext> and sets status to `uploaded`.
+    """
+    try:
+        job = service.save_upload(job_id, file)
+    except ValueError as exc:
+        code = str(exc)
+        if code == "not_found":
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Job {job_id} not found",
+            ) from exc
+        if code == "unsupported_format":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Unsupported file type. Allowed: .csv, .tsv, .xlsx, .json, .parquet",
+            ) from exc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=code,
+        ) from exc
+    finally:
+        file.file.close()
+
+    return _to_response(job)

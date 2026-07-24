@@ -35,6 +35,9 @@ class JobResponse(BaseModel):
     description: Optional[str]
     source_format: SourceFormat
     status: JobStatus
+    original_filename: Optional[str] = None
+    storage_path: Optional[str] = None
+    file_size_bytes: Optional[int] = None
     created_at: datetime
     updated_at: datetime
 

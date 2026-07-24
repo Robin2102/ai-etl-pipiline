@@ -9,12 +9,13 @@
 | Service  | Port | Purpose                          |
 |----------|------|----------------------------------|
 | `api`    | 8000 | FastAPI (uvicorn, hot reload)    |
-| `postgres` | 5432 | PostgreSQL 16 (Step 3 database) |
+| `postgres` | **5433**→5432 | PostgreSQL 16 (host 5433) |
 | `redis`  | 6379 | Celery broker (Step 6)           |
 
 Default credentials (dev only):
 
 - Postgres user / password / database: `etl` / `etl` / `ai_etl`
+- Connection from host: `postgresql://etl:etl@localhost:5433/ai_etl`
 
 ## Option A — Full stack in Docker (recommended to start)
 
@@ -61,13 +62,15 @@ docker compose up -d postgres redis
 # In another terminal
 cd backend
 cp .env.example .env
-python3.11 -m venv .venv
+# DATABASE_URL should use localhost:5433
+python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install fastapi 'uvicorn[standard]' pydantic pydantic-settings sqlalchemy psycopg2-binary 'alembic>=1.16,<1.17' python-multipart
+alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 ```
 
-`.env` points `DATABASE_URL` at `localhost:5432` (Docker port mapping).
+`.env` points `DATABASE_URL` at `localhost:5433` (Docker port mapping).
 
 ## Rebuild after dependency changes
 

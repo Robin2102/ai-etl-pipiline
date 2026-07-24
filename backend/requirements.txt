@@ -1,5 +1,73 @@
-# Step 1 — core only. We add more as we go.
-fastapi>=0.115.0
-uvicorn[standard]>=0.32.0
-pydantic>=2.10.0
-pydantic-settings>=2.6.0
+# AI ETL Pipeline — full dependency list
+# Install only what the current step needs, e.g.:
+#   pip install fastapi uvicorn[standard] pydantic pydantic-settings
+# Or install everything later:
+#   pip install -r requirements.txt
+
+# Web framework
+fastapi
+uvicorn[standard]
+starlette
+python-multipart
+
+# Data validation / settings
+pydantic
+pydantic-settings
+python-dotenv
+
+# Database
+sqlalchemy
+psycopg2-binary
+alembic>=1.16,<1.17
+
+# Data processing
+polars
+duckdb
+pandas
+numpy
+scipy
+
+# File parsing
+fastexcel
+xlrd
+
+# Schema validation
+pandera
+
+# Async / task queue
+celery[redis]
+redis
+kombu
+croniter
+
+# Fuzzy matching (deduplication)
+rapidfuzz
+
+# Logging
+structlog
+
+# Encryption (AES-256-GCM, PBKDF2-HMAC-SHA256 for PII / credentials vault)
+cryptography
+
+# Encoding detection
+chardet
+
+# HTTP & cloud / DB connectors
+requests
+httpx
+boto3
+paramiko
+azure-storage-blob
+pymysql
+oracledb
+databricks-sql-connector
+trino
+
+# Testing
+pytest
+
+# Utilities
+python-dateutil
+tzdata
+tzlocal
+lxml

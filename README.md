@@ -18,8 +18,8 @@ Inspired by production ETL patterns (upload → profile → transform → load) 
 | Phase | Layer | Technology |
 |-------|-------|------------|
 | 1 ✅ | API | FastAPI + Uvicorn + Pydantic v2 |
-| 2 ✅ | Jobs API (in-memory) | POST/GET/PATCH + Depends + validation |
-| 3 | Database | PostgreSQL + SQLAlchemy 2 + Alembic |
+| 2 ✅ | Jobs API | POST/GET/PATCH + Depends + validation |
+| 3 ✅ | Database + upload | PostgreSQL + SQLAlchemy 2 + Alembic + multipart |
 | 4 | Files & engine | Polars + Parquet on disk |
 | 5 | Async jobs | Celery + Redis |
 | 6 | AI | OpenAI / local LLM for mapping & NL pipeline |
@@ -32,14 +32,17 @@ Inspired by production ETL patterns (upload → profile → transform → load) 
 ai-etl-pipeline/
 ├── docker-compose.yml # Postgres + Redis + API
 ├── backend/
+│   ├── alembic/       # DB migrations
 │   ├── Dockerfile
+│   ├── storage/       # uploaded files (local)
 │   └── app/
 │       ├── main.py    # App factory + router includes
-│       ├── core/      # Config, shared utilities
+│       ├── core/      # Config, database session
 │       ├── api/       # Routes + deps (HTTP layer)
 │       ├── schemas/   # Pydantic request/response models
 │       ├── services/  # Business logic
-│       └── models/    # Domain enums (ORM models in Step 3)
+│       ├── db/        # SQLAlchemy ORM models
+│       └── models/    # Domain enums
 ├── frontend/          # (Phase 7)
 └── README.md
 ```
@@ -48,11 +51,28 @@ ai-etl-pipeline/
 
 Requires [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
-```bash
-# From repo root
-docker compose up -d --build
+**Note:** Postgres is published on host port **5433** (container 5432) so it does not clash with a local Postgres on 5432.
 
-# Verify
+```bash
+# From repo root — infrastructure
+docker compose up -d postgres
+
+# From backend — migrate + run API on host
+cd backend
+source .venv/bin/activate
+alembic upgrade head
+uvicorn app.main:app --reload --port 8000
+```
+
+Or full stack in Docker:
+
+```bash
+docker compose up -d --build
+```
+
+Verify:
+
+```bash
 docker compose ps
 curl http://localhost:8000/health
 ```
@@ -67,23 +87,24 @@ Stop: `docker compose down` · Reset DB: `docker compose down -v`
 
 Full Docker docs: [`backend/docs/docker.md`](backend/docs/docker.md)
 
-## Quick start without Docker
+## Quick start without Docker (API only)
+
+Postgres via Docker is still required for Step 3+.
 
 ```bash
+docker compose up -d postgres
 cd backend
-python3.11 -m venv .venv   # 3.11+ recommended (3.9+ works)
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+python3 -m venv .venv
+source .venv/bin/activate
+pip install fastapi 'uvicorn[standard]' pydantic pydantic-settings sqlalchemy psycopg2-binary 'alembic>=1.16,<1.17' python-multipart
+cp .env.example .env
+alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 ```
 
-Open:
-
-- **Swagger UI**: http://localhost:8000/docs
-- **Health**: http://localhost:8000/health
-- **Jobs API**: http://localhost:8000/api/v1/jobs
-
-Hands-on exercises: [`backend/docs/step2-hands-on.md`](backend/docs/step2-hands-on.md)
+Hands-on:
+- Step 2: [`backend/docs/step2-hands-on.md`](backend/docs/step2-hands-on.md)
+- Step 3: [`backend/docs/step3-database-upload.md`](backend/docs/step3-database-upload.md)
 
 ## Learning roadmap
 
@@ -93,13 +114,15 @@ Hands-on exercises: [`backend/docs/step2-hands-on.md`](backend/docs/step2-hands-
 
 ### Step 2 — Request/response patterns ✅
 - POST bodies, query params, path params, validation errors
-- Dependency injection (`Depends`) — FastAPI's superpower vs Django middleware
-- In-memory `JobService` + CRUD at `/api/v1/jobs`
+- Dependency injection (`Depends`)
+- Jobs CRUD at `/api/v1/jobs`
 
-### Step 3 — File upload + job model (next)
-- Multipart upload, store raw files, create `UploadJob` in PostgreSQL
+### Step 3 — Database + file upload ✅
+- SQLAlchemy `UploadJob`, Alembic migrations
+- Postgres-backed `JobService`
+- `POST /api/v1/jobs/{id}/upload` → `storage/raw/{id}/`
 
-### Step 4 — Profiling & AI schema hints
+### Step 4 — Profiling & AI schema hints (next)
 - Polars/DuckDB profiling endpoint
 - LLM suggests column types and canonical field names
 

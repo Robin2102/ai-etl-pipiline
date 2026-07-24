@@ -4,27 +4,25 @@ Dependency injection — FastAPI's `Depends()` wiring.
 Django parallel:
   - Middleware that attaches things to `request`  →  Depends(get_...)
   - get_object_or_404                           →  service.get + HTTPException
-
-FastAPI resolves dependencies automatically and caches them per request.
+  - DB connection per request                   →  Depends(get_db)
 """
 
 from typing import Annotated
 
 from fastapi import Depends, Query
+from sqlalchemy.orm import Session
 
 from app.core.config import Settings, settings
+from app.core.database import get_db
 from app.services.job_service import JobService
-
-# One in-memory store for dev (replaced by DB session in Step 3)
-_job_service = JobService()
 
 
 def get_settings() -> Settings:
     return settings
 
 
-def get_job_service() -> JobService:
-    return _job_service
+def get_job_service(db: Annotated[Session, Depends(get_db)]) -> JobService:
+    return JobService(db)
 
 
 class PaginationParams:
@@ -42,5 +40,6 @@ class PaginationParams:
 
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+DbDep = Annotated[Session, Depends(get_db)]
 JobServiceDep = Annotated[JobService, Depends(get_job_service)]
 PaginationDep = Annotated[PaginationParams, Depends()]

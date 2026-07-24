@@ -1,50 +1,49 @@
 """
-Business logic for upload jobs.
+Business logic for upload jobs — now backed by PostgreSQL.
 
-Routes stay thin; this layer will later talk to PostgreSQL (Step 3).
-For now we use an in-memory store so you can learn HTTP patterns first.
+Django parallel: service layer / managers; views stay thin.
 """
 
-from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Dict, List, Optional, Tuple
-from uuid import UUID, uuid4
+from pathlib import Path
+from typing import List, Optional, Tuple
+from uuid import UUID
 
-from app.models.job import JobStatus, SourceFormat
+from fastapi import UploadFile
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.db.models import UploadJob
+from app.models.job import JobStatus
 from app.schemas.job import JobCreate, JobUpdate
 
-
-@dataclass
-class JobRecord:
-    id: UUID
-    name: str
-    description: Optional[str]
-    source_format: SourceFormat
-    status: JobStatus
-    created_at: datetime
-    updated_at: datetime
+ALLOWED_EXTENSIONS = {
+    ".csv": "csv",
+    ".tsv": "tsv",
+    ".xlsx": "xlsx",
+    ".json": "json",
+    ".parquet": "parquet",
+}
 
 
 class JobService:
-    def __init__(self) -> None:
-        self._jobs: Dict[UUID, JobRecord] = {}
+    def __init__(self, db: Session) -> None:
+        self.db = db
 
-    def create(self, payload: JobCreate) -> JobRecord:
-        now = datetime.now(timezone.utc)
-        job = JobRecord(
-            id=uuid4(),
+    def create(self, payload: JobCreate) -> UploadJob:
+        job = UploadJob(
             name=payload.name,
             description=payload.description,
-            source_format=payload.source_format,
-            status=JobStatus.DRAFT,
-            created_at=now,
-            updated_at=now,
+            source_format=payload.source_format.value,
+            status=JobStatus.DRAFT.value,
         )
-        self._jobs[job.id] = job
+        self.db.add(job)
+        self.db.commit()
+        self.db.refresh(job)
         return job
 
-    def get(self, job_id: UUID) -> Optional[JobRecord]:
-        return self._jobs.get(job_id)
+    def get(self, job_id: UUID) -> Optional[UploadJob]:
+        return self.db.get(UploadJob, job_id)
 
     def list(
         self,
@@ -52,16 +51,24 @@ class JobService:
         skip: int = 0,
         limit: int = 20,
         status: Optional[JobStatus] = None,
-    ) -> Tuple[List[JobRecord], int]:
-        jobs = list(self._jobs.values())
-        if status is not None:
-            jobs = [job for job in jobs if job.status == status]
-        jobs.sort(key=lambda job: job.created_at, reverse=True)
-        total = len(jobs)
-        return jobs[skip : skip + limit], total
+    ) -> Tuple[List[UploadJob], int]:
+        stmt = select(UploadJob)
+        count_stmt = select(func.count()).select_from(UploadJob)
 
-    def update(self, job_id: UUID, payload: JobUpdate) -> Optional[JobRecord]:
-        job = self._jobs.get(job_id)
+        if status is not None:
+            stmt = stmt.where(UploadJob.status == status.value)
+            count_stmt = count_stmt.where(UploadJob.status == status.value)
+
+        total = self.db.scalar(count_stmt) or 0
+        jobs = list(
+            self.db.scalars(
+                stmt.order_by(UploadJob.created_at.desc()).offset(skip).limit(limit)
+            ).all()
+        )
+        return jobs, total
+
+    def update(self, job_id: UUID, payload: JobUpdate) -> Optional[UploadJob]:
+        job = self.get(job_id)
         if job is None:
             return None
 
@@ -70,9 +77,62 @@ class JobService:
         if payload.description is not None:
             job.description = payload.description
         if payload.status is not None:
-            job.status = payload.status
-        job.updated_at = datetime.now(timezone.utc)
+            job.status = payload.status.value
+
+        self.db.commit()
+        self.db.refresh(job)
         return job
 
     def delete(self, job_id: UUID) -> bool:
-        return self._jobs.pop(job_id, None) is not None
+        job = self.get(job_id)
+        if job is None:
+            return False
+
+        if job.storage_path:
+            path = Path(job.storage_path)
+            if path.is_file():
+                path.unlink(missing_ok=True)
+            parent = path.parent
+            if parent.is_dir() and not any(parent.iterdir()):
+                parent.rmdir()
+
+        self.db.delete(job)
+        self.db.commit()
+        return True
+
+    def save_upload(self, job_id: UUID, file: UploadFile) -> UploadJob:
+        job = self.get(job_id)
+        if job is None:
+            raise ValueError("not_found")
+
+        filename = file.filename or "upload.bin"
+        ext = Path(filename).suffix.lower()
+        if ext not in ALLOWED_EXTENSIONS:
+            raise ValueError("unsupported_format")
+
+        detected = ALLOWED_EXTENSIONS[ext]
+        # If job was created with a format, keep it unless file clearly differs
+        if job.source_format != detected:
+            job.source_format = detected
+
+        dest_dir = Path(settings.storage_root) / "raw" / str(job.id)
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest_path = dest_dir / f"data{ext}"
+
+        size = 0
+        with dest_path.open("wb") as out:
+            while True:
+                chunk = file.file.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                out.write(chunk)
+
+        job.original_filename = filename
+        job.storage_path = str(dest_path)
+        job.file_size_bytes = size
+        job.status = JobStatus.UPLOADED.value
+
+        self.db.commit()
+        self.db.refresh(job)
+        return job
