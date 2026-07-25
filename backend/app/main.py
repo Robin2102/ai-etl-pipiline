@@ -17,7 +17,7 @@ from app.core.config import settings
 app = FastAPI(
     title="AI ETL Pipeline",
     description="Learn FastAPI while building an AI-assisted data pipeline.",
-    version="0.3.0",
+    version="0.4.0",
     docs_url="/docs",
     redoc_url="/redoc",
 )

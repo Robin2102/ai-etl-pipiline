@@ -38,6 +38,7 @@ class JobResponse(BaseModel):
     original_filename: Optional[str] = None
     storage_path: Optional[str] = None
     file_size_bytes: Optional[int] = None
+    profile_json: Optional[dict] = None
     created_at: datetime
     updated_at: datetime
 

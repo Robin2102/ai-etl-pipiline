@@ -122,9 +122,10 @@ Hands-on:
 - Postgres-backed `JobService`
 - `POST /api/v1/jobs/{id}/upload` → `storage/raw/{id}/`
 
-### Step 4 — Profiling & AI schema hints (next)
-- Polars/DuckDB profiling endpoint
-- LLM suggests column types and canonical field names
+### Step 4 — Profiling & AI schema hints (in progress)
+- Polars profiler: `GET /api/v1/jobs/{id}/profile`
+- Guide: [`backend/docs/step4-profiling.md`](backend/docs/step4-profiling.md)
+- Next: LLM column mapping suggestions
 
 ### Step 5 — Transform pipeline
 - Sanitisation rules, dedup, operator chain (saved as JSON config)

@@ -17,6 +17,7 @@ from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
 from app.api.deps import JobServiceDep, PaginationDep
 from app.models.job import JobStatus
 from app.schemas.job import JobCreate, JobListResponse, JobResponse, JobUpdate
+from app.schemas.profile import ProfileResponse
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -135,3 +136,54 @@ def upload_job_file(
         file.file.close()
 
     return _to_response(job)
+
+
+@router.get(
+    "/{job_id}/profile",
+    response_model=ProfileResponse,
+    summary="Profile uploaded file (Polars)",
+)
+def profile_job(
+    job_id: UUID,
+    service: JobServiceDep,
+    refresh: Annotated[
+        bool,
+        Query(description="Re-read the file even if a cached profile exists"),
+    ] = False,
+) -> ProfileResponse:
+    """
+    Step 4 — run Polars against storage/raw/{id}/data.* and return column stats.
+
+    First call computes + caches on upload_jobs.profile_json.
+    Later calls return the cache unless refresh=true.
+    """
+    try:
+        result = service.profile_job(job_id, refresh=refresh)
+    except ValueError as exc:
+        code = str(exc)
+        if code == "not_found":
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Job {job_id} not found",
+            ) from exc
+        if code == "no_file":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Job has no uploaded file yet. Call POST /upload first.",
+            ) from exc
+        if code == "file_missing":
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Stored file is missing on disk.",
+            ) from exc
+        if code.startswith("unsupported_format"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=code,
+            ) from exc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=code,
+        ) from exc
+
+    return ProfileResponse.model_validate(result)

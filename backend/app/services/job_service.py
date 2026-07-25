@@ -16,6 +16,7 @@ from app.core.config import settings
 from app.db.models import UploadJob
 from app.models.job import JobStatus
 from app.schemas.job import JobCreate, JobUpdate
+from app.services.profiler import profile_file
 
 ALLOWED_EXTENSIONS = {
     ".csv": "csv",
@@ -132,7 +133,36 @@ class JobService:
         job.storage_path = str(dest_path)
         job.file_size_bytes = size
         job.status = JobStatus.UPLOADED.value
+        job.profile_json = None  # clear stale profile if re-uploading
 
         self.db.commit()
         self.db.refresh(job)
         return job
+
+    def profile_job(self, job_id: UUID, *, refresh: bool = False) -> dict:
+        """
+        Profile the uploaded file with Polars and cache JSON on the job row.
+
+        refresh=False → return cached profile_json if present
+        refresh=True  → re-read the file and overwrite cache
+        """
+        job = self.get(job_id)
+        if job is None:
+            raise ValueError("not_found")
+        if not job.storage_path:
+            raise ValueError("no_file")
+
+        if job.profile_json and not refresh:
+            return {"job_id": str(job.id), "cached": True, **job.profile_json}
+
+        try:
+            profile = profile_file(job.storage_path)
+        except FileNotFoundError as exc:
+            raise ValueError("file_missing") from exc
+        except ValueError as exc:
+            raise ValueError(str(exc)) from exc
+
+        job.profile_json = profile
+        self.db.commit()
+        self.db.refresh(job)
+        return {"job_id": str(job.id), "cached": False, **profile}
